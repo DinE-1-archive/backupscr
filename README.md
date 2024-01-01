@@ -1,0 +1,1 @@
+Script to replicate backup operations performed by backupscr.sh(on the bash branch), in rust language.
