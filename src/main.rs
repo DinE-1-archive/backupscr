@@ -1,9 +1,10 @@
 use std::env;
-use std::fs::{self, File};
-use std::process::exit;
+use std::fs::{self, File, read_dir};
+use std::process::{exit,Command};
 use std::io::{Read,Write,stdin,stdout,ErrorKind};
 use std::path::PathBuf;
-const FILE_TYPES: [&str; 5] = ["image", "video", "audio", "text", "pdf"];
+const FILE_TYPES_COUNT:usize=5;
+const FILE_TYPES: [&str; FILE_TYPES_COUNT] = ["image", "video", "audio", "text", "pdf"];
 
 macro_rules! match_handle{
     (
@@ -60,7 +61,11 @@ fn main(){
     let source_dir:&String=&args[1];
     let dest_dir:&String=&args[2];
     let source_dir_path:PathBuf=args[1].clone().into();
-    let dest_dir_path:PathBuf=args[2].clone().into();
+
+    if source_dir_path.is_dir()==false{
+        eprintln!("Source directory does not exist\n\x1b[1;31mAborting operation..\x1b[0m");
+        exit(1);
+    }
 
     //Prompt for confirmation
     println!("\x1b[34m***File Transfer Utility***\x1b[0m\n\nTransferring files \x1b[1mFROM: \x1b[36m{}\x1b[39m TO: \x1b[33m{}\x1b[0m", source_dir, dest_dir);
@@ -68,14 +73,23 @@ fn main(){
     stdout().flush().expect("Error flushing stdout");
     if validate_user_input() == true {
         println!("'y' chosen\n\x1b[1mContinuing operation..\x1b[0m")
-    }
-    print!("\n");
+    } print!("\n");
+
     //Create destination directory if it does not exist
     file_or_dir_create!(dir:&args[2], file_type:format!("\x1b[1;33mDestination"));
-
     //Create directories and log files for categories in FILE_TYPES array
     create_dirs_and_log_files(dest_dir);
     
+    let mut all_files:Vec<String>=Vec::new();
+    collect_files(source_dir_path, &mut all_files);
+
+    let mut sorted_files:Vec<Vec<(String,String)>>=Vec::new();
+    for _ in 0..FILE_TYPES_COUNT+1{
+        sorted_files.push(Vec::new());
+    }
+    sort_files(all_files,&mut sorted_files);
+    println!("{:#?}",sorted_files);
+
 }
 
 //Check for correct number of command line arguements
@@ -124,10 +138,34 @@ fn create_dirs_and_log_files(dest_dir:&String){
     let other_files_log_path=format!("{}/other_files.log",&other_files_dir_path);
     let script_log_path=format!("{}/script.log",&dest_dir);
     let copied_files_log_path=format!("{}/copied_files.log", &dest_dir);
-
     file_or_dir_create!(dir:&other_files_dir_path,file_type:format!("\nother files"));
     file_or_dir_create!(file:&other_files_log_path,file_name:format!("other files/other_files.log"));
     file_or_dir_create!(file:&script_log_path,file_name:format!("script.log"));
     file_or_dir_create!(file:&copied_files_log_path,file_name:format!("copied_files.log"));
-
+}
+fn collect_files(source_dir_path:PathBuf, mut all_files:&mut Vec<String>){
+    for entry in read_dir(source_dir_path).expect("Error reading directory"){
+        let entry=entry.expect("Error reading entry").path();
+        if entry.is_dir(){
+            collect_files(entry,&mut all_files);
+        }else{
+            all_files.push(String::from(entry.to_str().expect("Error reading Path to string")));
+        }
+    }
+}
+fn sort_files(all_files:Vec<String>,sorted_files:&mut Vec<Vec<(String,String)>>){
+    for file in all_files{
+        let mut file_type_vec_u8=Command::new("file").args(["--mime-type","-b",&file]).output().expect("Error reading from file command").stdout;
+        file_type_vec_u8.pop();
+        let file_type=String::from_utf8(file_type_vec_u8).expect("Error converting file type u8 to string");
+        for (type_index,f_type) in FILE_TYPES.iter().enumerate(){
+            if file_type.contains(f_type){
+                sorted_files[type_index].push((file.clone(),file_type.clone()));
+                break;
+            }
+            else if type_index+1==FILE_TYPES_COUNT{
+                sorted_files[FILE_TYPES_COUNT].push((file.clone(),file_type.clone()));
+            }
+        }
+    }
 }
