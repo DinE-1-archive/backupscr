@@ -81,6 +81,7 @@ fn main(){
     create_dirs_and_log_files(dest_dir);
     
     let mut all_files:Vec<String>=Vec::new();
+    println!("Collecting files from source directory..");
     collect_files(source_dir_path, &mut all_files);
 
     let mut sorted_files:Vec<Vec<(String,String)>>=Vec::new();
@@ -88,7 +89,7 @@ fn main(){
         sorted_files.push(Vec::new());
     }
     sort_files(all_files,&mut sorted_files);
-    println!("{:#?}",sorted_files);
+    copy_files(dest_dir,sorted_files);
 
 }
 
@@ -138,7 +139,7 @@ fn create_dirs_and_log_files(dest_dir:&String){
     let other_files_log_path=format!("{}/other_files.log",&other_files_dir_path);
     let script_log_path=format!("{}/script.log",&dest_dir);
     let copied_files_log_path=format!("{}/copied_files.log", &dest_dir);
-    file_or_dir_create!(dir:&other_files_dir_path,file_type:format!("\nother files"));
+    file_or_dir_create!(dir:&other_files_dir_path,file_type:format!("other files"));
     file_or_dir_create!(file:&other_files_log_path,file_name:format!("other files/other_files.log"));
     file_or_dir_create!(file:&script_log_path,file_name:format!("script.log"));
     file_or_dir_create!(file:&copied_files_log_path,file_name:format!("copied_files.log"));
@@ -146,6 +147,7 @@ fn create_dirs_and_log_files(dest_dir:&String){
 fn collect_files(source_dir_path:PathBuf, mut all_files:&mut Vec<String>){
     for entry in read_dir(source_dir_path).expect("Error reading directory"){
         let entry=entry.expect("Error reading entry").path();
+        println!("\x1b[1;F {}",entry.display());
         if entry.is_dir(){
             collect_files(entry,&mut all_files);
         }else{
@@ -154,6 +156,7 @@ fn collect_files(source_dir_path:PathBuf, mut all_files:&mut Vec<String>){
     }
 }
 fn sort_files(all_files:Vec<String>,sorted_files:&mut Vec<Vec<(String,String)>>){
+    println!("Sorting files..");
     for file in all_files{
         let mut file_type_vec_u8=Command::new("file").args(["--mime-type","-b",&file]).output().expect("Error reading from file command").stdout;
         file_type_vec_u8.pop();
@@ -165,6 +168,24 @@ fn sort_files(all_files:Vec<String>,sorted_files:&mut Vec<Vec<(String,String)>>)
             }
             else if type_index+1==FILE_TYPES_COUNT{
                 sorted_files[FILE_TYPES_COUNT].push((file.clone(),file_type.clone()));
+            }
+        }
+    }
+}
+fn copy_files(dest_dir:&String,sorted_files:Vec<Vec<(String,String)>>){
+    for (type_index,type_vec) in sorted_files.iter().enumerate(){
+        if type_index==FILE_TYPES_COUNT{
+            for file_and_file_type in type_vec{
+                println!("\x1b[2mNot copied {} type {}\x1b[0m",file_and_file_type.0,file_and_file_type.1)
+            }
+        }else{
+            for file_and_file_type in type_vec{
+                if PathBuf::from(format!("{}/{}s/{}",dest_dir,FILE_TYPES[type_index],PathBuf::from(&file_and_file_type.0).file_name().expect("Error").to_str().expect("Error converting to &str"))).is_file(){
+                    println!("{} type: {} \x1b[1mfound\x1b[0m",file_and_file_type.0,file_and_file_type.1)
+                }else{
+                    Command::new("cp").args([&file_and_file_type.0,&format!("{}/{}s",dest_dir,FILE_TYPES[type_index])]).output().expect("Problem copying files");
+                    println!("Copied {} type {}",file_and_file_type.0,file_and_file_type.1)
+                }
             }
         }
     }
